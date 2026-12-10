@@ -2,18 +2,18 @@ import time
 from enum import Enum
 
 from dotenv import load_dotenv
-from pydantic import BaseModel
+from pydantic import BaseModel, ValidationError
 
 input_price = 0.75
 cached_input = 0.075
 output_price = 4.50
 
 class Severity(Enum):
-    UNKNOWN = 0
-    CRITICAL = 1
-    LOW = 2
-    MEDIUM = 3
-    HIGH = 4
+    UNKNOWN = "UNKNOWN"
+    LOW = "LOW"
+    MEDIUM = "MEDIUM"
+    HIGH = "HIGH"
+    CRITICAL = "CRITICAL"
 
 
 class IncidentAnalysis(BaseModel):
@@ -26,7 +26,7 @@ class IncidentAnalysis(BaseModel):
 
 
 def some_ml_program():
-    from openai import OpenAI
+    from openai import OpenAI, APIError
     load_dotenv()
     client = OpenAI()
 
@@ -37,7 +37,7 @@ def some_ml_program():
     response = client.responses.parse(
         model="gpt-5.4-mini",
         input=incident_description,
-        max_output_tokens=20,
+        max_output_tokens=1000,
         text_format=IncidentAnalysis
     )
 
@@ -53,6 +53,17 @@ def some_ml_program():
 def write_ml_recognition_info(start_time, finish_time, response):
     print(response.output_text)
 
+    usage = response.usage
+
+    cached_tokens = usage.input_tokens_details.cached_tokens
+    uncached_tokens = usage.input_tokens - cached_tokens
+
+    price = (
+                    uncached_tokens * input_price
+                    + cached_tokens * cached_input
+                    + usage.output_tokens * output_price
+            ) / 1_000_000
+
     print("\n\nnumber of input tokens: ")
     print(response.usage.input_tokens)
 
@@ -63,10 +74,10 @@ def write_ml_recognition_info(start_time, finish_time, response):
     print(finish_time - start_time)
 
     print("\n\nprice: ")
-    print((response.usage.input_tokens * input_price + response.usage.output_tokens * output_price) / 1000000)
+    print(price)
 
     print("\n\ncashed price: ")
-    print((response.usage.input_tokens_details.cached_tokens * cached_input) / 1000000)
+    print((cached_tokens * cached_input) / 1000000)
 
 
 if __name__ == '__main__':
